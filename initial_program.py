@@ -5,28 +5,50 @@ import numpy as np
 
 def search_algorithm(iterations=1000, bounds=(-5, 5)):
     """
-    A simple random search algorithm that often gets stuck in local minima.
+    Hybrid multi-start optimizer: random restarts with local refinement
+    (coordinate-descent style adaptive step search) to escape local minima.
 
     Args:
-        iterations: Number of iterations to run
+        iterations: Total evaluation budget
         bounds: Bounds for the search space (min, max)
 
     Returns:
         Tuple of (best_x, best_y, best_value)
     """
-    # Initialize with a random point
-    best_x = np.random.uniform(bounds[0], bounds[1])
-    best_y = np.random.uniform(bounds[0], bounds[1])
+    lo, hi = bounds
+    best_x = np.random.uniform(lo, hi)
+    best_y = np.random.uniform(lo, hi)
     best_value = evaluate_function(best_x, best_y)
 
-    for _ in range(iterations):
-        # Simple random search
-        x = np.random.uniform(bounds[0], bounds[1])
-        y = np.random.uniform(bounds[0], bounds[1])
-        value = evaluate_function(x, y)
+    n_restarts = max(8, iterations // 100)
+    budget_per = max(20, iterations // n_restarts)
 
-        if value < best_value:
-            best_value = value
+    for _ in range(n_restarts):
+        # Random start point
+        x = np.random.uniform(lo, hi)
+        y = np.random.uniform(lo, hi)
+        val = evaluate_function(x, y)
+
+        # Adaptive local refinement (pattern/coordinate search)
+        step = (hi - lo) * 0.25
+        for _ in range(budget_per):
+            improved = False
+            for dx, dy in ((step, 0), (-step, 0), (0, step), (0, -step),
+                           (step, step), (-step, -step),
+                           (step, -step), (-step, step)):
+                nx = min(max(x + dx, lo), hi)
+                ny = min(max(y + dy, lo), hi)
+                nv = evaluate_function(nx, ny)
+                if nv < val:
+                    x, y, val = nx, ny, nv
+                    improved = True
+            if not improved:
+                step *= 0.5  # shrink step when stuck
+                if step < 1e-6:
+                    break
+
+        if val < best_value:
+            best_value = val
             best_x, best_y = x, y
 
     return best_x, best_y, best_value
